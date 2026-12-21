@@ -1,0 +1,10 @@
+{
+  "description": "Track one realistic weekly goal with gentle logging of movement, sleep and habits. A kinder approach to wellness that replaces daily streaks with weekly rhythms, free from guilt or shame.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

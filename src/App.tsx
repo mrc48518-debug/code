@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import Exercises from './Exercises'
 
 const glass = 'rounded-[22px] border border-aqua/15 bg-surface/60 backdrop-blur-md'
 const primary = 'inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-cyan px-6 text-sm font-extrabold text-night shadow-[0_0_25px_#3fc8f235] transition hover:bg-aqua hover:shadow-[0_0_34px_#3fc8f260]'
@@ -25,8 +26,8 @@ function Icon({ name, size = 22 }: { name: keyof typeof paths; size?: number }) 
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d={paths[name]} /></svg>
 }
 
-function Brand() {
-  return <a href="#top" aria-label="Steady home" className="inline-flex min-h-11 items-center gap-2.5 text-[23px] font-extrabold tracking-[-.065em]">
+function Brand({ href = '#top' }: { href?: string }) {
+  return <a href={href} aria-label="Steady home" className="inline-flex min-h-11 items-center gap-2.5 text-[23px] font-extrabold tracking-[-.065em]">
     <span className="grid size-8 place-items-center rounded-[10px] border border-aqua/25 bg-cyan/10 text-aqua"><Icon name="wave" size={18} /></span>Steady<span aria-hidden="true" className="-ml-2 text-aqua">.</span>
   </a>
 }
@@ -253,7 +254,9 @@ const features = [
   { icon: 'moon', title: 'Sleep', text: 'Notice how you rest across the week, not how you did on any one night.' },
   { icon: 'leaf', title: 'Small habits', text: 'Make a little room for the things that help you feel more like yourself.' },
 ] as const
-const nav = [['How it works', '#how-it-works'], ['Features', '#features'], ['Philosophy', '#philosophy']]
+const homeUrl = import.meta.env.BASE_URL
+const exerciseUrl = `${homeUrl}exercises`
+const nav = [['How it works', '#how-it-works'], ['Features', '#features'], ['Philosophy', '#philosophy'], ['Exercises', exerciseUrl]]
 const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const sleep = [410, 445, 385, 460, 425, 435, 450]
 const avgSleep = Math.round(sleep.reduce((total, value) => total + value, 0) / sleep.length)
@@ -298,6 +301,13 @@ function Dashboard({ target, walks, habits, toggle }: { target: number; walks: n
 }
 
 export default function App() {
+  const isExercisePage = location.pathname.replace(/\/$/, '') === exerciseUrl
+  const homeLink = isExercisePage ? homeUrl : ''
+  const navigation = nav.map(([label, href]) => ({
+    label,
+    href: href.startsWith('#') ? homeLink + href : href,
+    current: isExercisePage && href === exerciseUrl,
+  }))
   const [isScrolled, setScrolled] = useState(false)
   const [menu, setMenu] = useState(false)
   const [mode, setMode] = useState<'goal' | 'week' | 'login' | 'privacy' | 'contact'>('goal')
@@ -307,6 +317,9 @@ export default function App() {
   const [habits, setHabits] = useState([true, false])
   const [started, setStarted] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (isExercisePage) document.title = 'Exercises — Steady'
+  }, [isExercisePage])
   useEffect(() => {
     const onScroll = () => setScrolled(scrollY > 12)
     onScroll()
@@ -332,18 +345,18 @@ export default function App() {
   return <div id="top" className="min-h-screen">
     <header className={`sticky top-0 z-30 border-b transition-colors ${isScrolled || menu ? 'border-aqua/10 bg-night/85 backdrop-blur-xl' : 'border-transparent'}`}>
       <div className={`${wrap} grid h-[75px] grid-cols-[1fr_auto] items-center gap-4 md:grid-cols-[1fr_auto_1fr]`}>
-        <Brand />
-        <nav aria-label="Main navigation" className="hidden items-center gap-7 md:flex lg:gap-9">{nav.map(([text, url]) => <a key={url} href={url} className="inline-flex min-h-11 items-center text-sm font-semibold text-mist transition hover:text-aqua">{text}</a>)}</nav>
+        <Brand href={isExercisePage ? homeUrl : undefined} />
+        <nav aria-label="Main navigation" className="hidden items-center gap-5 md:flex lg:gap-9">{navigation.map(({ label, href, current }) => <a key={href} href={href} aria-current={current ? 'page' : undefined} className="inline-flex min-h-11 items-center text-sm font-semibold text-mist transition hover:text-aqua aria-[current=page]:text-aqua">{label}</a>)}</nav>
         <div className="flex items-center justify-end gap-2 sm:gap-4">
           <button onClick={() => open('login')} className="hidden min-h-11 px-2 text-sm font-bold text-mist hover:text-aqua md:block">Log in</button>
           <button onClick={start} className={`${primary} !min-h-11 !px-4 sm:!px-5`}>Get started</button>
           <button aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} aria-controls="mobile-nav" onClick={() => setMenu(!menu)} className="grid size-11 place-items-center rounded-full border border-aqua/20 text-aqua md:hidden"><Icon name={menu ? 'close' : 'menu'} size={20} /></button>
         </div>
       </div>
-      {menu && <nav id="mobile-nav" aria-label="Mobile navigation" className={`${wrap} flex flex-col pb-4 md:hidden`}>{nav.map(([text, url]) => <a className="flex min-h-11 items-center text-sm text-mist" key={url} href={url} onClick={() => setMenu(false)}>{text}</a>)}<button className="min-h-11 text-left text-sm text-mist" onClick={() => open('login')}>Log in</button></nav>}
+      {menu && <nav id="mobile-nav" aria-label="Mobile navigation" className={`${wrap} flex flex-col pb-4 md:hidden`}>{navigation.map(({ label, href, current }) => <a className="flex min-h-11 items-center text-sm text-mist aria-[current=page]:text-aqua" key={href} href={href} aria-current={current ? 'page' : undefined} onClick={() => setMenu(false)}>{label}</a>)}<button className="min-h-11 text-left text-sm text-mist" onClick={() => open('login')}>Log in</button></nav>}
     </header>
 
-    <main>
+    {isExercisePage ? <Exercises /> : <main>
       <div className={`${wrap} pt-2 sm:pt-4`}>
         <section aria-labelledby="hero-title" className="relative isolate flex min-h-[690px] flex-col overflow-hidden rounded-[26px] border border-aqua/20 bg-[radial-gradient(ellipse_at_74%_66%,#103656_0%,#08182d_36%,#050d1c_67%,#060d19_100%)] md:min-h-[610px] lg:min-h-[650px]">
           <Helix />
@@ -399,7 +412,18 @@ export default function App() {
 
       <Reveal className={`${wrap} pb-22 lg:pb-28`}>
         <div className="mb-8 border-t border-aqua/15 pt-16 sm:pt-20"><Eyebrow number="05">Testimonials</Eyebrow><div className="mt-4"><Heading>A few <em className="text-aqua">quiet words.</em></Heading></div></div>
-        <div className="grid gap-3.5 md:grid-cols-2">{[0, 1].map((i) => <figure key={i} className={`${glass} p-6 lg:p-7`}><span aria-hidden="true" className="block h-10 font-display text-6xl leading-none text-aqua">“</span><blockquote className="font-display text-3xl">[Placeholder quote]</blockquote><figcaption className="mt-4 text-sm text-mist">— [Placeholder name]</figcaption></figure>)}</div>
+        <div className="grid gap-3.5 md:grid-cols-2">
+          {[
+            "I missed my Wednesday walk and still had time to get outside twice before Sunday. A weekly goal feels like something I can actually keep.",
+            "Some weeks, stepping outside for five minutes is what I can manage. I like having a place to count that, too.",
+          ].map((quote) => (
+            <figure key={quote} className={`${glass} p-6 lg:p-7`}>
+              <span aria-hidden="true" className="block h-10 font-display text-6xl leading-none text-aqua">“</span>
+              <blockquote className="font-display text-3xl">{quote}</blockquote>
+              <figcaption className="mt-4 text-sm text-mist">Sample testimonial</figcaption>
+            </figure>
+          ))}
+        </div>
       </Reveal>
 
       <Reveal className={wrap}>
@@ -409,11 +433,11 @@ export default function App() {
           <div className="relative grid justify-items-center"><Eyebrow>One small start</Eyebrow><div className="my-6"><Heading>Begin this week. <em className="text-aqua">Gently.</em></Heading></div><button onClick={start} className={primary}>Start your week <Icon name="arrow" size={17} /></button></div>
         </div>
       </Reveal>
-    </main>
+    </main>}
 
     <footer className={`${wrap} flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-8 sm:py-10`}>
-      <Brand /><span className="order-last w-full text-sm text-mist sm:order-none sm:w-auto">A kinder weekly rhythm.</span>
-      <nav aria-label="Footer navigation" className="flex gap-3 sm:gap-5"><a href="#philosophy" className="inline-flex min-h-11 items-center text-sm text-mist hover:text-aqua">About</a><button onClick={() => open('privacy')} className="min-h-11 text-sm text-mist hover:text-aqua">Privacy</button><button onClick={() => open('contact')} className="min-h-11 text-sm text-mist hover:text-aqua">Contact</button></nav>
+      <Brand href={isExercisePage ? homeUrl : undefined} /><span className="order-last w-full text-sm text-mist sm:order-none sm:w-auto">A kinder weekly rhythm.</span>
+      <nav aria-label="Footer navigation" className="flex gap-3 sm:gap-5"><a href={`${homeLink}#philosophy`} className="inline-flex min-h-11 items-center text-sm text-mist hover:text-aqua">About</a><button onClick={() => open('privacy')} className="min-h-11 text-sm text-mist hover:text-aqua">Privacy</button><button onClick={() => open('contact')} className="min-h-11 text-sm text-mist hover:text-aqua">Contact</button></nav>
     </footer>
 
     <dialog ref={dialog} aria-labelledby="dialog-title" onClick={(event) => { if (event.currentTarget === event.target) event.currentTarget.close() }} className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-[24px] border border-aqua/25 bg-[#0b182c] p-0 text-ice shadow-[0_0_80px_#1b8eb345] backdrop:bg-night/85 backdrop:backdrop-blur-sm">

@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/weeks/{week} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function valid(data) {
+        return week.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && data.keys().hasOnly(['target', 'walks', 'habits', 'started'])
+          && data.target is int && data.target >= 1 && data.target <= 30
+          && data.walks is int && data.walks >= 0
+          && data.habits is list && data.habits.size() == 2
+          && data.habits[0] is bool && data.habits[1] is bool
+          && data.started is bool;
+      }
+      allow get: if owner();
+      allow create, update: if owner() && valid(request.resource.data);
+    }
+  }
+}

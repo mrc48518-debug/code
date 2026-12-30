@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import Account from './Account'
+import { useWeek } from './firebase'
 import Exercises from './Exercises'
 
 const glass = 'rounded-[22px] border border-aqua/15 bg-surface/60 backdrop-blur-md'
@@ -308,14 +310,12 @@ export default function App() {
     href: href.startsWith('#') ? homeLink + href : href,
     current: isExercisePage && href === exerciseUrl,
   }))
+  const {email, target, walks, habits, started, update, ready, status} = useWeek()
+  const [accountOpen, setAccountOpen] = useState(false)
   const [isScrolled, setScrolled] = useState(false)
   const [menu, setMenu] = useState(false)
   const [mode, setMode] = useState<'goal' | 'week' | 'login' | 'privacy' | 'contact'>('goal')
-  const [target, setTarget] = useState(4)
   const [draft, setDraft] = useState('4')
-  const [walks, setWalks] = useState(3)
-  const [habits, setHabits] = useState([true, false])
-  const [started, setStarted] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (isExercisePage) document.title = 'Exercises — Steady'
@@ -328,6 +328,7 @@ export default function App() {
   }, [])
   function open(next: typeof mode) {
     setMenu(false)
+    setAccountOpen(next === 'login')
     setMode(next)
     if (next === 'goal') setDraft(String(target))
     if (!dialog.current?.open) dialog.current?.showModal()
@@ -335,12 +336,11 @@ export default function App() {
   function start() { open(started ? 'week' : 'goal') }
   function saveGoal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setTarget(Number(draft))
-    if (!started) { setWalks(0); setHabits([false, false]) }
-    setStarted(true)
+    if (!ready) return
+    update({target:Number(draft), started:true, ...(!started && {walks:0, habits:[false,false]})})
     setMode('week')
   }
-  const toggle = (index: number) => setHabits((items) => items.map((value, i) => i === index ? !value : value))
+  const toggle = (index: number) => update({habits: habits.map((value, i) => i === index ? !value : value)})
 
   return <div id="top" className="min-h-screen">
     <header className={`sticky top-0 z-30 border-b transition-colors ${isScrolled || menu ? 'border-aqua/10 bg-night/85 backdrop-blur-xl' : 'border-transparent'}`}>
@@ -348,12 +348,12 @@ export default function App() {
         <Brand href={isExercisePage ? homeUrl : undefined} />
         <nav aria-label="Main navigation" className="hidden items-center gap-5 md:flex lg:gap-9">{navigation.map(({ label, href, current }) => <a key={href} href={href} aria-current={current ? 'page' : undefined} className="inline-flex min-h-11 items-center text-sm font-semibold text-mist transition hover:text-aqua aria-[current=page]:text-aqua">{label}</a>)}</nav>
         <div className="flex items-center justify-end gap-2 sm:gap-4">
-          <button onClick={() => open('login')} className="hidden min-h-11 px-2 text-sm font-bold text-mist hover:text-aqua md:block">Log in</button>
+          <button onClick={() => open('login')} className="hidden min-h-11 px-2 text-sm font-bold text-mist hover:text-aqua md:block">{email ? 'Account' : 'Log in'}</button>
           <button onClick={start} className={`${primary} !min-h-11 !px-4 sm:!px-5`}>Get started</button>
           <button aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} aria-controls="mobile-nav" onClick={() => setMenu(!menu)} className="grid size-11 place-items-center rounded-full border border-aqua/20 text-aqua md:hidden"><Icon name={menu ? 'close' : 'menu'} size={20} /></button>
         </div>
       </div>
-      {menu && <nav id="mobile-nav" aria-label="Mobile navigation" className={`${wrap} flex flex-col pb-4 md:hidden`}>{navigation.map(({ label, href, current }) => <a className="flex min-h-11 items-center text-sm text-mist aria-[current=page]:text-aqua" key={href} href={href} aria-current={current ? 'page' : undefined} onClick={() => setMenu(false)}>{label}</a>)}<button className="min-h-11 text-left text-sm text-mist" onClick={() => open('login')}>Log in</button></nav>}
+      {menu && <nav id="mobile-nav" aria-label="Mobile navigation" className={`${wrap} flex flex-col pb-4 md:hidden`}>{navigation.map(({ label, href, current }) => <a className="flex min-h-11 items-center text-sm text-mist aria-[current=page]:text-aqua" key={href} href={href} aria-current={current ? 'page' : undefined} onClick={() => setMenu(false)}>{label}</a>)}<button className="min-h-11 text-left text-sm text-mist" onClick={() => open('login')}>{email ? 'Account' : 'Log in'}</button></nav>}
     </header>
 
     {isExercisePage ? <Exercises /> : <main>
@@ -440,15 +440,15 @@ export default function App() {
       <nav aria-label="Footer navigation" className="flex gap-3 sm:gap-5"><a href={`${homeLink}#philosophy`} className="inline-flex min-h-11 items-center text-sm text-mist hover:text-aqua">About</a><button onClick={() => open('privacy')} className="min-h-11 text-sm text-mist hover:text-aqua">Privacy</button><button onClick={() => open('contact')} className="min-h-11 text-sm text-mist hover:text-aqua">Contact</button></nav>
     </footer>
 
-    <dialog ref={dialog} aria-labelledby="dialog-title" onClick={(event) => { if (event.currentTarget === event.target) event.currentTarget.close() }} className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-[24px] border border-aqua/25 bg-[#0b182c] p-0 text-ice shadow-[0_0_80px_#1b8eb345] backdrop:bg-night/85 backdrop:backdrop-blur-sm">
+    <dialog onClose={() => setAccountOpen(false)} ref={dialog} aria-labelledby="dialog-title" onClick={(event) => { if (event.currentTarget === event.target) event.currentTarget.close() }} className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-[24px] border border-aqua/25 bg-[#0b182c] p-0 text-ice shadow-[0_0_80px_#1b8eb345] backdrop:bg-night/85 backdrop:backdrop-blur-sm">
       <div className="relative p-5 sm:p-8">
         <form method="dialog" className="absolute top-3 right-3"><button aria-label="Close dialog" className="grid size-11 place-items-center rounded-full border border-aqua/20 text-aqua hover:bg-surface"><Icon name="close" size={18} /></button></form>
-        <Eyebrow>Steady preview</Eyebrow>
-        <h2 id="dialog-title" className="mt-4 pr-8 font-display text-5xl leading-[.95]">{({ goal: 'One realistic goal.', week: 'Your week.', login: 'Log in', privacy: 'Privacy', contact: 'Contact' })[mode]}</h2>
-        {mode === 'goal' && <form onSubmit={saveGoal} className="mt-5 grid justify-items-start gap-4"><p className="text-sm leading-relaxed text-mist">Start with a walking goal that fits this week. This preview resets when you reload.</p><label htmlFor="walk-goal" className="text-sm font-bold">Walks this week</label><input id="walk-goal" type="number" min="1" max="30" required value={draft} onChange={(event) => setDraft(event.target.value)} className="min-h-12 w-28 rounded-xl border border-aqua/30 bg-night px-4 text-ice" /><button className={primary}>Set weekly goal <Icon name="arrow" size={17} /></button></form>}
-        {mode === 'week' && <div className="mt-5"><p className="mb-4 text-sm text-mist">Walks and habits update in this preview. Sleep is sample data.</p><Dashboard target={target} walks={walks} habits={habits} toggle={toggle} /><div className="mt-4 flex flex-wrap gap-3"><button onClick={() => setWalks((n) => n + 1)} className={primary}>Log a walk</button><button onClick={() => open('goal')} className={secondary}>Edit goal</button>{walks > 0 && <button onClick={() => setWalks((n) => Math.max(0, n - 1))} className="min-h-12 px-2 text-sm font-bold text-mist hover:text-aqua">Undo a walk</button>}</div></div>}
-        {mode === 'login' && <div className="mt-5 grid justify-items-start gap-5"><p className="text-sm leading-relaxed text-mist">There are no accounts in this preview. You can still try setting a goal and checking in.</p><button onClick={start} className={primary}>Try the preview <Icon name="arrow" size={17} /></button></div>}
-        {mode === 'privacy' && <p className="mt-5 text-sm leading-relaxed text-mist">Your goal and check-ins stay in this open page. Steady does not send them to a server or keep them when you reload.</p>}
+        <Eyebrow>Steady</Eyebrow>
+        {status && <p role="status" className="mt-2 text-sm text-aqua">{status}</p>}
+        {mode === 'login' ? accountOpen && <Account email={email} primary={primary} /> : <h2 id="dialog-title"  className="mt-4 pr-8 font-display text-5xl leading-[.95]">{({ goal: 'One realistic goal.', week: 'Your week.', privacy: 'Privacy', contact: 'Contact' })[mode]}</h2>}
+        {mode === 'goal' && <form onSubmit={saveGoal} className="mt-5 grid justify-items-start gap-4"><p className="text-sm leading-relaxed text-mist">Start with a walking goal that fits this week. {email ? 'Your week starts on Monday.' : 'Guest progress resets on reload.'}</p><label htmlFor="walk-goal" className="text-sm font-bold">Walks this week</label><input id="walk-goal" type="number" min="1" max="30" required value={draft} onChange={(event) => setDraft(event.target.value)} className="min-h-12 w-28 rounded-xl border border-aqua/30 bg-night px-4 text-ice" /><button disabled={!ready} className={primary}>Set weekly goal <Icon name="arrow" size={17} /></button></form>}
+        {mode === 'week' && <div className="mt-5"><p className="mb-4 text-sm text-mist">{email ? 'Your week starts on Monday.' : 'Guest progress resets on reload.'} Sleep is sample data.</p><Dashboard target={target} walks={walks} habits={habits} toggle={toggle} /><div className="mt-4 flex flex-wrap gap-3"><button onClick={() => update({walks: walks + 1})} className={primary}>Log a walk</button><button onClick={() => open('goal')} className={secondary}>Edit goal</button>{walks > 0 && <button onClick={() => update({walks: Math.max(0, walks - 1)})} className="min-h-12 px-2 text-sm font-bold text-mist hover:text-aqua">Undo a walk</button>}</div></div>}
+        {mode === 'privacy' && <p className="mt-5 text-sm leading-relaxed text-mist">Firebase Authentication manages your sign-in. Signed-in goals, walks and habit check-ins are stored in Cloud Firestore. Guest progress stays on this page and resets on reload.</p>}
         {mode === 'contact' && <p className="mt-5 text-sm leading-relaxed text-mist">Steady is a prototype. A contact channel isn’t available yet.</p>}
       </div>
     </dialog>

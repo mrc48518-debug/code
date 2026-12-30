@@ -1,0 +1,119 @@
+import { initializeApp } from "firebase/app";
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+} from "firebase/auth";
+import { doc, getFirestore, onSnapshot, setDoc } from "firebase/firestore";
+import { useEffect, useState } from "react";
+
+const config = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+};
+const app = Object.values(config).every(Boolean) ? initializeApp(config) : null;
+const auth = app && getAuth(app);
+const db = app && getFirestore(app, "steady");
+export const configured = !!app;
+
+export async function accountRequest(action: "login" | "register" | "logout", fields: FormData) {
+  if (!auth) throw new Error("Firebase setup is pending.");
+  const email = String(fields.get("email")).trim();
+  const password = String(fields.get("password"));
+  try {
+    if (action === "logout") return await signOut(auth);
+    const authenticate =
+      action === "register" ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
+    await authenticate(auth, email, password);
+  } catch (error) {
+    const messages: Record<string, string> = {
+      "auth/invalid-credential": "Incorrect email or password.",
+      "auth/email-already-in-use": "This email is registered. Try logging in.",
+      "auth/invalid-email": "Enter a valid email address.",
+      "auth/weak-password": "Choose a stronger password.",
+      "auth/too-many-requests": "Too many attempts. Try again later.",
+      "auth/network-request-failed": "Check your internet connection and try again.",
+    };
+    throw new Error(
+      messages[(error as { code: string }).code] ||
+        "Account service unavailable. Please try again.",
+    );
+  }
+}
+
+function monday() {
+  const date = new Date();
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((n) => String(n).padStart(2, "0"))
+    .join("-");
+}
+
+const sample = { target: 4, walks: 3, habits: [true, false], started: false };
+const empty = { target: 4, walks: 0, habits: [false, false], started: false };
+export function useWeek() {
+  const [user, setUser] = useState(auth?.currentUser ?? null);
+  const [week, setWeek] = useState(monday);
+  const [progress, setProgress] = useState(user ? empty : sample);
+  const [ready, setReady] = useState(!auth);
+  const [status, setStatus] = useState("");
+  useEffect(() => {
+    if (!auth) return;
+    const timer = window.setInterval(() => setWeek(monday()), 30000);
+    const unsubscribe = onAuthStateChanged(auth, (next) => {
+      setReady(!next);
+      setUser(next);
+      setProgress(next ? empty : sample);
+      setStatus(next ? "Loading your week…" : "");
+    });
+    return () => {
+      clearInterval(timer);
+      unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
+    if (!user || !db) return;
+    setReady(false);
+    setProgress(empty);
+    return onSnapshot(
+      doc(db, "users", user.uid, "weeks", week),
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        if (snapshot.metadata.fromCache && !snapshot.exists()) {
+          setStatus("Waiting for a connection…");
+          return;
+        }
+        setProgress(snapshot.exists() ? (snapshot.data() as typeof sample) : empty);
+        setReady(true);
+        setStatus(
+          snapshot.metadata.hasPendingWrites
+            ? "Saving…"
+            : snapshot.metadata.fromCache
+              ? "Offline"
+              : "Synced",
+        );
+      },
+      () => {
+        setReady(false);
+        setStatus("Unable to load your week. Check your connection and reload.");
+      },
+    );
+  }, [user, week]);
+  function update(changes: Partial<typeof sample>) {
+    if (!ready) return;
+    if (!user) {
+      setProgress((current) => ({ ...current, ...changes }));
+      return;
+    }
+    if (!db || auth?.currentUser?.uid !== user.uid) return;
+    const data = progress.started ? changes : { ...progress, ...changes };
+    setDoc(doc(db, "users", user.uid, "weeks", week), data, { merge: true }).catch(() =>
+      setStatus("Could not save changes. Try again."),
+    );
+  }
+  return { ...progress, update, email: user?.email ?? null, ready, status };
+}

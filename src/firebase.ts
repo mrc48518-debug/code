@@ -5,6 +5,8 @@ import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithPopup,
 } from "firebase/auth";
 import { doc, getFirestore, onSnapshot, setDoc } from "firebase/firestore";
 import { useEffect, useState } from "react";
@@ -20,12 +22,19 @@ const auth = app && getAuth(app);
 const db = app && getFirestore(app, "steady");
 export const configured = !!app;
 
-export async function accountRequest(action: "login" | "register" | "logout", fields: FormData) {
+export async function accountRequest(
+  action: "login" | "register" | "logout" | "google",
+  fields?: FormData,
+) {
   if (!auth) throw new Error("Firebase setup is pending.");
-  const email = String(fields.get("email")).trim();
-  const password = String(fields.get("password"));
   try {
     if (action === "logout") return await signOut(auth);
+    if (action === "google") {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      return;
+    }
+    const email = String(fields?.get("email") ?? "").trim();
+    const password = String(fields?.get("password") ?? "");
     const authenticate =
       action === "register" ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
     await authenticate(auth, email, password);
@@ -37,6 +46,14 @@ export async function accountRequest(action: "login" | "register" | "logout", fi
       "auth/weak-password": "Choose a stronger password.",
       "auth/too-many-requests": "Too many attempts. Try again later.",
       "auth/network-request-failed": "Check your internet connection and try again.",
+      "auth/popup-closed-by-user": "The Google sign-in window was closed. You can try again.",
+      "auth/popup-blocked": "Allow pop-ups for Steady to continue with Google.",
+      "auth/unauthorized-domain":
+        "Google sign-in is unavailable on this address. You can still use email and password.",
+      "auth/operation-not-allowed":
+        "Google sign-in is unavailable. You can still use email and password.",
+      "auth/account-exists-with-different-credential":
+        "This email already has an account. Log in with your original sign-in method.",
     };
     throw new Error(
       messages[(error as { code: string }).code] ||

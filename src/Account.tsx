@@ -3,36 +3,36 @@ import type { FormEvent } from "react";
 
 import { accountRequest, configured } from "./firebase";
 
-export default function Account({
-  email,
-
-  primary,
-}: {
-  email: string | null;
-
-  primary: string;
-}) {
+export default function Account({ email, primary }: { email: string | null; primary: string }) {
   const [register, setRegister] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"form" | "google" | null>(null);
   const [error, setError] = useState("");
   const [visible, setVisible] = useState(false);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    setBusy(true);
+  async function authenticate(form?: HTMLFormElement) {
+    if (pending) return;
+    setPending(form ? "form" : "google");
     setError("");
     try {
-      await accountRequest(email ? "logout" : register ? "register" : "login", fields);
-      form.reset();
+      if (form) {
+        await accountRequest(
+          email ? "logout" : register ? "register" : "login",
+          new FormData(form),
+        );
+        form.reset();
+      } else {
+        await accountRequest("google");
+      }
       setRegister(false);
       setVisible(false);
     } catch (err) {
       setError((err as Error).message);
     } finally {
-      setBusy(false);
+      setPending(null);
     }
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void authenticate(event.currentTarget);
   }
   if (!configured)
     return (
@@ -102,15 +102,25 @@ export default function Account({
             {error}
           </p>
         )}
-        <button disabled={busy} className={primary + " disabled:opacity-60"}>
-          {busy ? "Please wait…" : email ? "Log out" : title}
+        <button disabled={pending !== null} className={primary + " disabled:opacity-60"}>
+          {pending === "form" ? "Please wait…" : email ? "Log out" : title}
         </button>
+        {!email && (
+          <button
+            type="button"
+            disabled={pending !== null}
+            onClick={() => void authenticate()}
+            className="min-h-12 rounded-full border border-aqua/30 bg-night/65 px-4 text-sm font-semibold text-ice hover:border-aqua disabled:opacity-60"
+          >
+            {pending === "google" ? "Connecting to Google…" : "Continue with Google"}
+          </button>
+        )}
         {!email && (
           <p className="text-center text-sm text-mist">
             {register ? "Already have an account?" : "New to Steady?"}{" "}
             <button
               type="button"
-              disabled={busy}
+              disabled={pending !== null}
               className="font-bold text-aqua hover:underline"
               onClick={() => {
                 setRegister(!register);

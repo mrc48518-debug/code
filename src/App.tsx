@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import Account from './Account'
-import { useWeek } from './firebase'
+import Profile from './Profile'
+import GoalSuggestions from './GoalSuggestions'
+import { useProfile, useWeek } from './firebase'
 import Exercises from './Exercises'
 
 const glass = 'rounded-[22px] border border-aqua/15 bg-surface/60 backdrop-blur-md'
@@ -310,12 +312,21 @@ export default function App() {
     href: href.startsWith('#') ? homeLink + href : href,
     current: isExercisePage && href === exerciseUrl,
   }))
-  const {email, target, walks, habits, started, update, ready, status} = useWeek()
-  const [accountOpen, setAccountOpen] = useState(false)
+  const {email, uid, authReady, target, walks, habits, started, update, ready, status} = useWeek()
+  const {profile, loading: profileLoading, error: profileError, save: saveProfile, retry: retryProfile} = useProfile(uid)
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [isScrolled, setScrolled] = useState(false)
   const [menu, setMenu] = useState(false)
-  const [mode, setMode] = useState<'goal' | 'week' | 'login' | 'privacy' | 'contact'>('goal')
-  const [draft, setDraft] = useState('4')
+  const [requestedMode, setMode] = useState<'tracker' | 'goal' | 'week' | 'profile' | 'login' | 'privacy' | 'contact'>('tracker')
+  const trackerRequested = requestedMode === 'tracker' || requestedMode === 'goal' || requestedMode === 'week'
+  let mode: typeof requestedMode | 'profileStatus' | 'weekStatus' = requestedMode
+  if (trackerRequested || requestedMode === 'profile') {
+    if (!authReady || profileLoading || profileError) mode = 'profileStatus'
+    else if (!uid) mode = 'login'
+    else if (!profile || requestedMode === 'profile') mode = 'profile'
+    else if (!ready) mode = 'weekStatus'
+    else if (requestedMode === 'tracker') mode = started ? 'week' : 'goal'
+  }
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (isExercisePage) document.title = 'Exercises — Steady'
@@ -326,21 +337,27 @@ export default function App() {
     addEventListener('scroll', onScroll, { passive: true })
     return () => removeEventListener('scroll', onScroll)
   }, [])
-  function open(next: typeof mode) {
+  function open(next: typeof requestedMode) {
     setMenu(false)
-    setAccountOpen(next === 'login')
+    setDialogOpen(true)
     setMode(next)
-    if (next === 'goal') setDraft(String(target))
     if (!dialog.current?.open) dialog.current?.showModal()
   }
-  function start() { open(started ? 'week' : 'goal') }
+  function start() { open('tracker') }
   function saveGoal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!ready) return
-    update({target:Number(draft), started:true, ...(!started && {walks:0, habits:[false,false]})})
+    if (!ready || !uid || !profile) return
+    const goal = Number(new FormData(event.currentTarget).get('goal'))
+    update({target:goal, started:true, ...(!started && {walks:0, habits:[false,false]})})
     setMode('week')
   }
-  const toggle = (index: number) => update({habits: habits.map((value, i) => i === index ? !value : value)})
+  function toggle(index: number) {
+    if (!uid || !profile || !ready) {
+      start()
+      return
+    }
+    update({habits: habits.map((value, i) => i === index ? !value : value)})
+  }
 
   return <div id="top" className="min-h-screen">
     <header className={`sticky top-0 z-30 border-b transition-colors ${isScrolled || menu ? 'border-aqua/10 bg-night/85 backdrop-blur-xl' : 'border-transparent'}`}>
@@ -405,7 +422,7 @@ export default function App() {
 
       <Reveal id="preview" className={`${wrap} pb-22 lg:pb-28`}>
         <div className="grid items-center gap-10 border-t border-aqua/15 pt-16 sm:pt-20 md:grid-cols-[.8fr_1.2fr] lg:gap-18">
-          <div className="flex flex-col items-start gap-5"><Eyebrow number="04">Inside Steady</Eyebrow><Heading>Your week,<br /><em className="text-aqua">in view.</em></Heading><p className="max-w-[32ch] text-[15px] leading-relaxed text-mist">One place for your goal, your rest, and the little things you did along the way.</p><button onClick={start} className={secondary}>Try the preview <Icon name="arrow" size={17} /></button></div>
+          <div className="flex flex-col items-start gap-5"><Eyebrow number="04">Inside Steady</Eyebrow><Heading>Your week,<br /><em className="text-aqua">in view.</em></Heading><p className="max-w-[32ch] text-[15px] leading-relaxed text-mist">One place for your goal, your rest, and the little things you did along the way.</p><button onClick={start} className={secondary}>Open tracker <Icon name="arrow" size={17} /></button></div>
           <div className="mx-auto w-full max-w-[620px] rounded-[25px] border border-aqua/20 bg-[#13263b] p-2 shadow-[0_28px_55px_#0007] md:rotate-[-2deg]"><Dashboard target={target} walks={walks} habits={habits} toggle={toggle} /></div>
         </div>
       </Reveal>
@@ -440,15 +457,30 @@ export default function App() {
       <nav aria-label="Footer navigation" className="flex gap-3 sm:gap-5"><a href={`${homeLink}#philosophy`} className="inline-flex min-h-11 items-center text-sm text-mist hover:text-aqua">About</a><button onClick={() => open('privacy')} className="min-h-11 text-sm text-mist hover:text-aqua">Privacy</button><button onClick={() => open('contact')} className="min-h-11 text-sm text-mist hover:text-aqua">Contact</button></nav>
     </footer>
 
-    <dialog onClose={() => setAccountOpen(false)} ref={dialog} aria-labelledby="dialog-title" onClick={(event) => { if (event.currentTarget === event.target) event.currentTarget.close() }} className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-[24px] border border-aqua/25 bg-[#0b182c] p-0 text-ice shadow-[0_0_80px_#1b8eb345] backdrop:bg-night/85 backdrop:backdrop-blur-sm">
+    <dialog onClose={() => setDialogOpen(false)} ref={dialog} aria-labelledby="dialog-title" onClick={(event) => { if (event.currentTarget === event.target) event.currentTarget.close() }} className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-[24px] border border-aqua/25 bg-[#0b182c] p-0 text-ice shadow-[0_0_80px_#1b8eb345] backdrop:bg-night/85 backdrop:backdrop-blur-sm">
       <div className="relative p-5 sm:p-8">
         <form method="dialog" className="absolute top-3 right-3"><button aria-label="Close dialog" className="grid size-11 place-items-center rounded-full border border-aqua/20 text-aqua hover:bg-surface"><Icon name="close" size={18} /></button></form>
         <Eyebrow>Steady</Eyebrow>
-        {status && <p role="status" className="mt-2 text-sm text-aqua">{status}</p>}
-        {mode === 'login' ? accountOpen && <Account email={email} primary={primary} /> : <h2 id="dialog-title"  className="mt-4 pr-8 font-display text-5xl leading-[.95]">{({ goal: 'One realistic goal.', week: 'Your week.', privacy: 'Privacy', contact: 'Contact' })[mode]}</h2>}
-        {mode === 'goal' && <form onSubmit={saveGoal} className="mt-5 grid justify-items-start gap-4"><p className="text-sm leading-relaxed text-mist">Start with a walking goal that fits this week. {email ? 'Your week starts on Monday.' : 'Guest progress resets on reload.'}</p><label htmlFor="walk-goal" className="text-sm font-bold">Walks this week</label><input id="walk-goal" type="number" min="1" max="30" required value={draft} onChange={(event) => setDraft(event.target.value)} className="min-h-12 w-28 rounded-xl border border-aqua/30 bg-night px-4 text-ice" /><button disabled={!ready} className={primary}>Set weekly goal <Icon name="arrow" size={17} /></button></form>}
-        {mode === 'week' && <div className="mt-5"><p className="mb-4 text-sm text-mist">{email ? 'Your week starts on Monday.' : 'Guest progress resets on reload.'} Sleep is sample data.</p><Dashboard target={target} walks={walks} habits={habits} toggle={toggle} /><div className="mt-4 flex flex-wrap gap-3"><button onClick={() => update({walks: walks + 1})} className={primary}>Log a walk</button><button onClick={() => open('goal')} className={secondary}>Edit goal</button>{walks > 0 && <button onClick={() => update({walks: Math.max(0, walks - 1)})} className="min-h-12 px-2 text-sm font-bold text-mist hover:text-aqua">Undo a walk</button>}</div></div>}
-        {mode === 'privacy' && <p className="mt-5 text-sm leading-relaxed text-mist">Firebase Authentication manages your sign-in. Signed-in goals, walks and habit check-ins are stored in Cloud Firestore. Guest progress stays on this page and resets on reload.</p>}
+        {dialogOpen && (mode === 'goal' || mode === 'week') && status && <p role="status" className="mt-2 text-sm text-aqua">{status}</p>}
+        {dialogOpen && mode === 'login' && <Account email={email} primary={primary} hasProfile={!!profile} onEditProfile={() => open('profile')} />}
+        {dialogOpen && mode === 'profile' && <Profile key={uid} initial={profile} primary={primary} onSave={async (changes) => {
+          await saveProfile(changes)
+          if (requestedMode === 'profile') setMode('login')
+        }} />}
+        {dialogOpen && mode === 'profileStatus' && <div className="mt-4">
+          <h2 id="dialog-title" className="font-display text-4xl">Your profile</h2>
+          <p className="mt-3 text-sm text-mist" role="status">{profileError ? 'Couldn’t load your profile.' : 'Loading your profile…'}</p>
+          {profileError && <button className={secondary + ' mt-4'} onClick={retryProfile}>Try again</button>}
+        </div>}
+        {dialogOpen && mode === 'weekStatus' && <div className="mt-4">
+          <h2 id="dialog-title" className="font-display text-4xl">Your week</h2>
+          <p className="mt-3 text-sm text-mist" role="status">{status || 'Loading your week…'}</p>
+        </div>}
+        {(mode === 'goal' || mode === 'week' || mode === 'privacy' || mode === 'contact') && <h2 id="dialog-title" className="mt-4 pr-8 font-display text-5xl leading-[.95]">{({ goal: 'One realistic goal.', week: 'Your week.', privacy: 'Privacy', contact: 'Contact' })[mode]}</h2>}
+        {dialogOpen && mode === 'goal' && <form onSubmit={saveGoal} className="mt-5 grid justify-items-start gap-4"><p className="text-sm leading-relaxed text-mist">Start with a walking goal that fits this week. Your week starts on Monday.</p><label htmlFor="walk-goal" className="text-sm font-bold">Walks this week</label><input id="walk-goal" name="goal" type="number" min="1" max="30" required defaultValue={target} className="min-h-12 w-28 rounded-xl border border-aqua/30 bg-night px-4 text-ice" /><button disabled={!ready} className={primary}>Set weekly goal <Icon name="arrow" size={17} /></button></form>}
+        {mode === 'week' && <div className="mt-5"><p className="mb-4 text-sm text-mist">Your week starts on Monday. Sleep is sample data.</p><Dashboard target={target} walks={walks} habits={habits} toggle={toggle} /><div className="mt-4 flex flex-wrap gap-3"><button onClick={() => update({walks: walks + 1})} className={primary}>Log a walk</button><button onClick={() => open('goal')} className={secondary}>Edit goal</button>{walks > 0 && <button onClick={() => update({walks: Math.max(0, walks - 1)})} className="min-h-12 px-2 text-sm font-bold text-mist hover:text-aqua">Undo a walk</button>}</div></div>}
+        {dialogOpen && profile && (mode === 'goal' || mode === 'week') && <GoalSuggestions profile={profile} exerciseUrl={exerciseUrl} />}
+        {mode === 'privacy' && <p className="mt-5 text-sm leading-relaxed text-mist">Firebase Authentication manages your sign-in. Your profile, weekly goals, walks and habit check-ins are saved privately to your account in Cloud Firestore.</p>}
         {mode === 'contact' && <p className="mt-5 text-sm leading-relaxed text-mist">Steady is a prototype. A contact channel isn’t available yet.</p>}
       </div>
     </dialog>

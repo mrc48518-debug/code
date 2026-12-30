@@ -8,8 +8,9 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
 } from "firebase/auth";
-import { doc, getFirestore, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, getDoc, getFirestore, onSnapshot, setDoc } from "firebase/firestore";
 import { useEffect, useState } from "react";
+import type { ProfileData } from "./Profile";
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -86,6 +87,7 @@ const sample = { target: 4, walks: 3, habits: [true, false], started: false };
 const empty = { target: 4, walks: 0, habits: [false, false], started: false };
 export function useWeek() {
   const [user, setUser] = useState(auth?.currentUser ?? null);
+  const [authReady, setAuthReady] = useState(!auth);
   const [week, setWeek] = useState(monday);
   const [progress, setProgress] = useState(user ? empty : sample);
   const [ready, setReady] = useState(!auth);
@@ -96,6 +98,7 @@ export function useWeek() {
     const unsubscribe = onAuthStateChanged(auth, (next) => {
       setReady(!next);
       setUser(next);
+      setAuthReady(true);
       setProgress(next ? empty : sample);
       setStatus(next ? "Loading your week…" : "");
     });
@@ -144,5 +147,58 @@ export function useWeek() {
       setStatus("Could not save changes. Try again."),
     );
   }
-  return { ...progress, update, email: user?.email ?? null, ready, status };
+  return {
+    ...progress,
+    update,
+    authReady,
+    uid: user?.uid ?? null,
+    email: user?.email ?? null,
+    ready,
+    status,
+  };
+}
+
+export function useProfile(uid: string | null) {
+  const [resolved, setResolved] = useState<{
+    uid: string;
+    profile: ProfileData | null;
+    error?: true;
+  } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!uid || !db) return;
+    let active = true;
+    getDoc(doc(db, "users", uid))
+      .then((snapshot) => {
+        if (active)
+          setResolved({
+            uid,
+            profile: snapshot.exists() ? (snapshot.data() as ProfileData) : null,
+          });
+      })
+      .catch(() => {
+        if (active) setResolved({ uid, profile: null, error: true });
+      });
+    return () => {
+      active = false;
+    };
+  }, [uid, attempt]);
+
+  const current = uid && resolved?.uid === uid ? resolved : null;
+  async function save(profile: ProfileData) {
+    if (!db || !uid || auth?.currentUser?.uid !== uid) throw new Error("Sign in again.");
+    await setDoc(doc(db, "users", uid), profile);
+    if (auth.currentUser?.uid === uid) setResolved({ uid, profile });
+  }
+  function retry() {
+    setResolved(null);
+    setAttempt((value) => value + 1);
+  }
+  return {
+    profile: current?.profile ?? null,
+    loading: !!uid && !current,
+    error: !!current?.error,
+    save,
+    retry,
+  };
 }

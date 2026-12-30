@@ -3,7 +3,17 @@ import type { FormEvent } from "react";
 
 import { accountRequest, configured } from "./firebase";
 
-export default function Account({ email, primary }: { email: string | null; primary: string }) {
+export default function Account({
+  email,
+  primary,
+  hasProfile,
+  onEditProfile,
+}: {
+  email: string | null;
+  primary: string;
+  hasProfile: boolean;
+  onEditProfile: () => void;
+}) {
   const [register, setRegister] = useState(false);
   const [pending, setPending] = useState<"form" | "google" | null>(null);
   const [error, setError] = useState("");
@@ -41,7 +51,7 @@ export default function Account({ email, primary }: { email: string | null; prim
           Log in
         </h2>
         <p className="mt-5 text-mist">
-          Firebase setup is pending. You can still try the weekly tracker as a guest.
+          Firebase setup is pending. Sign-in and the weekly tracker are unavailable.
         </p>
       </>
     );
@@ -61,6 +71,14 @@ export default function Account({ email, primary }: { email: string | null; prim
             <p className="mt-4 text-sm text-mist">
               Your weekly goal and check-ins sync with your account.
             </p>
+            <button
+              type="button"
+              onClick={onEditProfile}
+              disabled={pending !== null}
+              className="mt-4 min-h-11 rounded-full border border-aqua/30 px-4 text-sm font-semibold text-aqua"
+            >
+              {hasProfile ? "Edit profile" : "Set up profile"}
+            </button>
           </div>
         ) : (
           <>

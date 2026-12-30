@@ -20,8 +20,11 @@ const card = 'rounded-[22px] border border-aqua/15 bg-surface/60'
 const sourceLink = 'font-semibold text-aqua underline underline-offset-4 hover:text-ice'
 
 export default function Exercises() {
-  const [setting, setSetting] = useState<(typeof filters)[number]>('All')
-  const [search, setSearch] = useState('')
+  const [setting, setSetting] = useState<(typeof filters)[number]>(() => {
+    const initial = new URLSearchParams(location.search).get('setting')
+    return initial === 'Home' || initial === 'Gym' ? initial : 'All'
+  })
+  const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('q')?.slice(0, 120) ?? '')
   const [sort, setSort] = useState<Sort>('recommended')
   const [visibleCounts, setVisibleCounts] = useState({ Home: pageSize, Gym: pageSize })
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean)

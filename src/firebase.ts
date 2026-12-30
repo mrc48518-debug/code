@@ -48,6 +48,10 @@ export async function accountRequest(
       "auth/network-request-failed": "Check your internet connection and try again.",
       "auth/popup-closed-by-user": "The Google sign-in window was closed. You can try again.",
       "auth/popup-blocked": "Allow pop-ups for Steady to continue with Google.",
+      "auth/web-storage-unsupported":
+        "This browser is blocking storage needed for Google sign-in. Allow site data for Steady or use email and password.",
+      "auth/cancelled-popup-request":
+        "Another Google sign-in window opened. Try again from this tab.",
       "auth/unauthorized-domain":
         "Google sign-in is unavailable on this address. You can still use email and password.",
       "auth/operation-not-allowed":
@@ -55,10 +59,18 @@ export async function accountRequest(
       "auth/account-exists-with-different-credential":
         "This email already has an account. Log in with your original sign-in method.",
     };
-    throw new Error(
-      messages[(error as { code: string }).code] ||
-        "Account service unavailable. Please try again.",
-    );
+    const code =
+      error && typeof error === "object" && "code" in error && typeof error.code === "string"
+        ? error.code
+        : "";
+    if (messages[code]) throw new Error(messages[code]);
+    if (action === "google") {
+      const reference = /^auth\/[a-z-]+$/.test(code) ? ` (${code})` : "";
+      throw new Error(
+        `Google sign-in could not finish${reference}. You can try again or use email and password.`,
+      );
+    }
+    throw new Error("Account service unavailable. Please try again.");
   }
 }
 
